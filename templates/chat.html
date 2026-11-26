@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Study Doubts</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+    <h1>Ask a doubt</h1>
+
+    <div>
+        <button id="mode-concept">Explain a concept</button>
+        <button id="mode-math">Solve maths</button>
+        <button id="mode-code">Debug code</button>
+    </div>
+
+    <p>Mode: <span id="current-mode">concept</span></p>
+
+    <textarea id="question" rows="4" cols="60" placeholder="Type your doubt here"></textarea>
+    <br>
+    <button id="send">Ask</button>
+    <div id="answer" style="white-space: pre-wrap"></div>
+
+    <div id="answer"></div>
+<script>
+let mode = "concept";
+for (const m of ["concept", "math", "code"]) {
+  document.getElementById("mode-" + m).onclick = () => {
+    mode = m;
+    document.getElementById("current-mode").textContent = m;
+  };
+}
+document.getElementById("send").onclick = async () => {
+  const out = document.getElementById("answer");
+  const question = document.getElementById("question").value.trim();
+  if (!question) return;
+  out.textContent = "Thinking...";
+  out.style.fontFamily = mode === "code" ? "monospace" : "";
+  try {
+    const r = await fetch("/chatbot", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({question, mode})
+    });
+    const data = await r.json();
+    out.textContent = data.answer || "The AI is busy right now. Please try again in a minute.";
+    if (data.source) {
+      const a = document.createElement("a");
+      a.href = data.source; a.textContent = data.source; a.target = "_blank";
+      out.append("\n\nSource: ", a);
+    }
+  } catch (e) {
+    out.textContent = "Something went wrong. Please try again.";
+  }
+};
+</script>
+</body>
+</html>

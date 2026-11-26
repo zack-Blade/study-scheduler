@@ -2,6 +2,7 @@
 {% block title %}Rate Your Topics{% endblock %}
 {% block content %}
     <h1>Rate Each Topic</h1>
+    {% if failed %}<p>No topics found in: {{ failed|join(", ") }}</p>{% endif %}
     <div class="card">
         <form method="POST" action="/schedule">
             <input type="hidden" name="subject_name" value="{{ subject_name }}">

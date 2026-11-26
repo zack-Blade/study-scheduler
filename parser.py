@@ -6,14 +6,16 @@ Approach: headings in this document are BOLD, body text is not —
 so we detect headings by font weight, not font size.
 """
 
-import pdfplumber
 import re
+import sys
+
+import pdfplumber
 
 
 def extract_lines(pdf_path: str) -> list[dict]:
     """
     Reads the PDF and returns a list of lines, each as:
-    {"text": "...", "bold": True/False}
+    {"text": "...", "bold": True/False, "size": float}
     """
     lines = []
     with pdfplumber.open(pdf_path) as pdf:
@@ -33,37 +35,47 @@ def extract_lines(pdf_path: str) -> list[dict]:
                 lines.append({"text": text, "bold": is_bold, "size": font_size})
     return lines
 
+
+# Marker words and number, e.g. "Chapter:-03", "Module 1:-", "Unit 4"
+_MARKER = r"(?:Practical|Unit|Chapter|Module|Topic)[\s\x00.:\-]*\d+\b"
+_TOP_LEVEL = re.compile(rf"^{_MARKER}[\s\x00.:\-]*(.+)$", re.IGNORECASE)
+_ONLY_MARKER = re.compile(rf"^{_MARKER}$", re.IGNORECASE)
+
+
+def _tidy(text: str) -> str:
+    return " ".join(text.replace("\x00", " ").split())
+
+
 def extract_topics(pdf_path: str) -> list[str]:
     """
-    Returns only top-level topic headings.
-    A line qualifies if it's bold AND starts with a recognized
-    top-level marker like 'Practical N', 'Unit N', 'Chapter N', or 'Module N'.
+    Returns top-level topic headings: bold lines that start with
+    'Practical/Unit/Chapter/Module/Topic N'.
+    If the rest of the line is just another marker ("Module 1:- Chapter 4"),
+    the real title is on the next bold line, so we use that.
     """
     lines = extract_lines(pdf_path)
     topics = []
 
-    top_level_pattern = re.compile(
-        r"^(Practical|Unit|Chapter|Module|Topic)[\s\x00]+\d+[\s\x00.:\-]*(.+)$",
-        re.IGNORECASE
-    )
-
-    for line in lines:
+    for i, line in enumerate(lines):
         if not line["bold"]:
             continue
-        match = top_level_pattern.match(line["text"])
-        if match:
-            clean_title = match.group(2).replace("\x00", " ").strip()
-            clean_title = " ".join(clean_title.split())
-            if clean_title:
-                topics.append(clean_title)
+        match = _TOP_LEVEL.match(line["text"])
+        if not match:
+            continue
+        title = _tidy(match.group(1))
+        if _ONLY_MARKER.match(title) and i + 1 < len(lines) and lines[i + 1]["bold"]:
+            title = _tidy(lines[i + 1]["text"])
+        if title:
+            topics.append(title)
 
     return topics
+
 
 def extract_topics_by_aim(pdf_path: str) -> list[str]:
     """
     Extracts topic titles from lines starting with 'Aim:'.
-    Since the aim description can span multiple lines, this keeps
-    reading forward until it hits a stop marker like 'Code:-' or 'Output:-'.
+    The aim can span several lines, so keep reading until a stop marker
+    like 'Code:-' or 'Output:-'.
     """
     lines = extract_lines(pdf_path)
     topics = []
@@ -81,55 +93,32 @@ def extract_topics_by_aim(pdf_path: str) -> list[str]:
                 collected.append(lines[j]["text"])
                 j += 1
 
-            full_title = " ".join(collected)
-            full_title = full_title.replace("\x00", " ").strip()
-            full_title = " ".join(full_title.split())
+            full_title = _tidy(" ".join(collected))
             if full_title:
                 topics.append(full_title)
 
-            i = j   # jump ahead — skip the lines we just consumed
+            i = j   # skip the lines we just consumed
         else:
             i += 1
 
     return topics
 
-def get_topics_manually() -> list[str]:
-    """
-    Fallback when extraction fails: ask the student to type topic names.
-    Empty input ends the loop.
-    """
-    print("No topics could be extracted. Please enter them manually.")
-    topics = []
-    while True:
-        name = input("Topic name (blank to finish): ").strip()
-        if not name:
-            break
-        topics.append(name)
-    return topics
 
 def clean_topic_name(name: str) -> str:
-    """
-    Strips stray leading punctuation (dashes, bullets, colons)
-    that sometimes survives from PDF text extraction.
-    """
-    return re.sub(r"^[\s\-\u2013\u2014:.\u2022]+", "", name).strip()
+    """Strips stray leading punctuation and brackets wrapping the whole name."""
+    name = re.sub(r"^[\s\-–—:.•]+", "", name).strip()
+    if name.startswith("(") and name.endswith(")"):
+        name = name[1:-1].strip()
+    return name
 
 
 def extract_topics_auto(pdf_path: str) -> list[str]:
-    """
-    Tries multiple extraction strategies and returns whichever
-    one successfully found topics. Tries bold-heading detection first,
-    then falls back to 'Aim:' line detection.
-    """
-    topics = extract_topics(pdf_path)
-    if not topics:
-        topics = extract_topics_by_aim(pdf_path)
-
+    """Bold-heading detection first, then 'Aim:' lines as fallback."""
+    topics = extract_topics(pdf_path) or extract_topics_by_aim(pdf_path)
     return [clean_topic_name(t) for t in topics]
 
 
 if __name__ == "__main__":
-    topics = extract_topics_auto("sample_syllabus3.pdf")
-    print(f"\nFound {len(topics)} topics:\n")
-    for t in topics:
+    # usage: python parser.py uploads/somefile.pdf
+    for t in extract_topics_auto(sys.argv[1]):
         print(" -", t)

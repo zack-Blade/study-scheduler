@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Smart Exam-Prep Scheduler{% endblock %}
+{% block title %}StudySync{% endblock %}
 {% block content %}
     <h1>Upload Your Syllabus</h1>
     <div class="card">
@@ -8,7 +8,7 @@
             <input type="text" name="subject_name" placeholder="e.g. OS" required>
 
             <label>Syllabus PDF:</label>
-            <input type="file" name="syllabus" accept=".pdf" required>
+            <input type="file" name="syllabus" accept=".pdf" multiple required>
 
             <button type="submit">Upload</button>
         </form>

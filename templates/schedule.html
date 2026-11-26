@@ -4,26 +4,29 @@
     <h1>Today's Study Schedule</h1>
     <div class="card">
         {% if schedule %}
-        <ul>
+                <ul class="task-list">
             {% for entry in schedule %}
                 {% set topic = entry.topic %}
-                <li style="animation-delay: {{ loop.index0 * 0.08 }}s;">
+                <li class="task" style="animation-delay: {{ loop.index0 * 0.08 }}s;">
                     <div>
-                        <span style="color: #6b7280; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;">{{ topic.subject }}</span><br>
-                        {{ topic.name }} — {{ entry.hours }} hrs (score: {{ "%.2f"|format(entry.score) }})
+                        <div class="task-subject">{{ topic.subject }}</div>
+                        <div class="task-name">{{ topic.name }}</div>
+                        <div class="task-meta">{{ entry.hours }} hrs · score {{ "%.2f"|format(entry.score) }}</div>
                     </div>
 
-                    <form method="POST" action="/edit-topic" style="display:inline;">
-                        <input type="hidden" name="topic_id" value="{{ topic.id }}">
-                        Weight: <input type="number" name="weight" min="1" max="5" value="{{ topic.weight }}" style="width:50px;">
-                        Weakness: <input type="number" name="weakness" min="1" max="5" value="{{ topic.weakness }}" style="width:50px;">
-                        <button type="submit">Save</button>
-                    </form>
+                    <div class="task-actions">
+                        <form method="POST" action="/edit-topic">
+                            <input type="hidden" name="topic_id" value="{{ topic.id }}">
+                            <label>Weight <input type="number" name="weight" min="1" max="5" value="{{ topic.weight }}"></label>
+                            <label>Weakness <input type="number" name="weakness" min="1" max="5" value="{{ topic.weakness }}"></label>
+                            <button type="submit">Save</button>
+                        </form>
 
-                    <form method="POST" action="/complete" style="display:inline;">
-                        <input type="hidden" name="topic_id" value="{{ topic.id }}">
-                        <button type="submit">Mark Complete</button>
-                    </form>
+                        <form method="POST" action="/complete">
+                            <input type="hidden" name="topic_id" value="{{ topic.id }}">
+                            <button type="submit" class="primary">Mark Complete</button>
+                        </form>
+                    </div>
                 </li>
             {% endfor %}
         </ul>

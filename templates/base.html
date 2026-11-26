@@ -1,36 +1,33 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>{% block title %}Smart Exam-Prep Scheduler{% endblock %}</title>
+    <title>{% block title %}StudySync{% endblock %}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head %}{% endblock %}
 </head>
 <body>
-    <div class="app-header">
-        <strong>Smart Exam-Prep Scheduler</strong>
+    <header class="app-header">
+        <strong>StudySync</strong>
         {% if session.get('user_id') %}
-            <a href="{{ url_for('schedule') }}" style="float: right; color: #6b7280; text-decoration: none; font-size: 14px; margin-left: 20px;">My Schedule</a>
-            <a href="{{ url_for('manage') }}" style="float: right; color: #6b7280; text-decoration: none; font-size: 14px;">Manage Subjects</a>
-            <a href="{{ url_for('upload_page') }}" style="float: right; color: #6b7280; text-decoration: none; font-size: 14px; margin-right: 20px;">Add Subject</a>
-            <a href="{{ url_for('home_dashboard') }}" style="float: right; color: #6b7280; text-decoration: none; font-size: 14px; margin-right: 20px;">Home</a>
+        {% set links = [('home_dashboard', 'Home'), ('upload_page', 'Add Subject'), ('manage', 'Manage Subjects'), ('schedule', 'My Schedule'), ('chat_page', 'Ask a doubt')] %}
+        <nav class="nav" aria-label="Main">
+            {% for endpoint, label in links %}
+                <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a>
+            {% endfor %}
             {% if session.get('is_admin') %}
-                <a href="{{ url_for('admin_dashboard') }}" style="float: right; color: #6b7280; text-decoration: none; font-size: 14px; margin-right: 20px;">Admin</a>
+                <a href="{{ url_for('admin_dashboard') }}"{% if request.endpoint == 'admin_dashboard' %} aria-current="page"{% endif %}>Admin</a>
             {% endif %}
-            <a href="{{ url_for('logout') }}" style="float: right; color: #6b7280; text-decoration: none; font-size: 14px; margin-right: 20px;">Logout ({{ session.get('username') }})</a>
+            <a href="{{ url_for('logout') }}">Logout ({{ session.get('username') }})</a>
+        </nav>
         {% endif %}
-    </div>
+    </header>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-            {% for category, message in messages %}
-                {% if category == "error" %}
-                    <p style="background: #fef2f2; border: 1px solid #ef4444; border-radius: 8px; padding: 10px 14px; color: #991b1b; max-width: 700px; margin: 0 auto 12px;">{{ message }}</p>
-                {% else %}
-                    <p style="background: #ecfdf5; border: 1px solid #10b981; border-radius: 8px; padding: 10px 14px; color: #065f46; max-width: 700px; margin: 0 auto 12px;">{{ message }}</p>
-                {% endif %}
-            {% endfor %}
-        {% endif %}
+        {% for category, message in messages %}
+            <p class="flash {{ 'flash-error' if category == 'error' else 'flash-ok' }}">{{ message }}</p>
+        {% endfor %}
     {% endwith %}
 
     {% block content %}{% endblock %}

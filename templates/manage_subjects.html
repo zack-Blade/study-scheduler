@@ -9,7 +9,7 @@
                     <strong style="margin: 0;">{{ subject }}</strong>
                     <form method="POST" action="/delete-subject" style="display:inline;" onsubmit="return confirm('Delete {{ subject }} and all its topics? This cannot be undone.');">
                         <input type="hidden" name="subject_name" value="{{ subject }}">
-                        <button type="submit">Delete</button>
+                        <button type="submit" class="btn-danger">Delete</button>
                     </form>
                 </div>
             {% endfor %}

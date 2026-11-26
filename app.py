@@ -1,14 +1,103 @@
 from database import init_db, init_users_table, save_topics, get_all_topics, mark_topic_done, delete_subject, get_all_subjects, init_settings_table, save_settings, get_settings, update_topic, create_user, get_user_by_username, get_user_by_id, get_all_users
-from flask import Flask, request, render_template, url_for, redirect, session, flash
+from flask import Flask, jsonify, request, render_template, url_for, redirect, session, flash
 from scheduler import Topic, build_schedule
 from parser import extract_topics_auto
 import os
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 import secrets
+import requests
+from dotenv import load_dotenv
+from sympy import symbols, Eq, solve
+from sympy.parsing.sympy_parser import parse_expr
+import re
+import time
+
+load_dotenv()
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+
+
+def try_verify_math(question):
+    q = question.replace("**", "^")
+    # only digits, x, and + - * / ^ ( ) . = and spaces: no names, quotes or underscores reach parse_expr
+    if q.count("=") != 1 or len(q) > 60 or not re.fullmatch(r"[0-9x+\-*/^(). =]+", q):
+        return None
+    # no 4+ digit numbers, no bracketed or stacked exponents (9^(9^9), 9^9^9): they hang the server
+    if re.search(r"\d{4,}|\^\s*\(|\^\s*[0-9x.]+\s*\^", q):
+        return None
+    try:
+        left, right = q.split("=")
+        left = re.sub(r'(\d)([a-zA-Z])', r'\1*\2', left.strip().replace("^", "**"))
+        right = re.sub(r'(\d)([a-zA-Z])', r'\1*\2', right.strip().replace("^", "**"))
+        x = symbols('x')
+        return solve(Eq(parse_expr(left), parse_expr(right)), x)
+    except Exception:
+        return None
+
+def get_wikipedia_summary(topic):
+    try:
+        search = requests.get(
+            "https://en.wikipedia.org/w/api.php",
+            params={"action": "query", "list": "search", "srsearch": topic,
+                    "srlimit": 1, "format": "json"},
+            headers={"User-Agent": "SEP-StudyScheduler/1.0"},
+            timeout=5
+        )
+        results = search.json()["query"]["search"]
+        if not results:
+            return None
+        title = results[0]["title"]
+
+        summary = requests.get(
+            "https://en.wikipedia.org/api/rest_v1/page/summary/" + title.replace(" ", "_"),
+            headers={"User-Agent": "SEP-StudyScheduler/1.0"},
+            timeout=5
+        )
+        data = summary.json()
+        return {
+            "title": data.get("title"),
+            "extract": data.get("extract"),
+            "url": data.get("content_urls", {}).get("desktop", {}).get("page"),
+        }
+    except Exception as e:
+        print("Wikipedia lookup failed:", repr(e))
+        return None
+
+def make_search_phrase(question):
+    try:
+        r = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
+            json={
+                "model": "openai/gpt-oss-120b",
+                "messages": [{"role": "user", "content":
+                    "Give the single best Wikipedia article title for the main concept "
+                    "in this student question. Reply with only the title, nothing else.\n\n"
+                    "Question: " + question}],
+                "reasoning_effort": "low"
+            },
+            timeout=10
+        )
+        if r.status_code != 200:
+            return question
+        phrase = r.json()["choices"][0]["message"]["content"].strip().strip('"')
+        print("Search phrase:", repr(phrase))
+        return phrase if phrase else question
+    except Exception:
+        return question
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", secrets.token_hex(16))
+app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024   # reject uploads over 20 MB
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = bool(os.environ.get("SECURE_COOKIES"))
+
+
+@app.after_request
+def add_headers(r):
+    r.headers["X-Content-Type-Options"] = "nosniff"
+    r.headers["X-Frame-Options"] = "DENY"
+    return r
 import uuid
 
 def get_user_id():
@@ -86,20 +175,35 @@ def home():
 @app.route("/upload", methods=["GET", "POST"])
 @login_required
 def upload_page():
-    if request.method == "POST":
-        user_id = get_user_id()
-        subject_name = request.form["subject_name"]
-        uploaded_file = request.files["syllabus"]
-        safe_name = f"{user_id}_{secure_filename(uploaded_file.filename)}"
-        save_path = os.path.join(UPLOAD_FOLDER, safe_name)
-        uploaded_file.save(save_path)
+        if request.method == "POST":
+            user_id = get_user_id()
+            subject_name = request.form["subject_name"]
+            files = request.files.getlist("syllabus")
 
-        topics = extract_topics_auto(save_path)
-        if not topics:
-            return render_template("manual_entry.html", subject_name=subject_name)
-        return render_template("results.html", topics=topics, subject_name=subject_name)
+            all_topics = []
+            seen = set()
+            failed = []
+            for f in files:
+                if not f.filename or not f.filename.lower().endswith(".pdf"):
+                    continue
+                safe_name = f"{user_id}_{uuid.uuid4().hex[:8]}_{secure_filename(f.filename)}"
+                save_path = os.path.join(UPLOAD_FOLDER, safe_name)
+                f.save(save_path)
 
-    return render_template("upload.html")
+                found = extract_topics_auto(save_path)
+                os.remove(save_path)
+                if not found:
+                    failed.append(f.filename)
+                for t in found:
+                    key = t.lower()
+                    if key not in seen:
+                        seen.add(key)
+                        all_topics.append(t)
+
+            if not all_topics:
+                return render_template("manual_entry.html", subject_name=subject_name)
+            return render_template("results.html", topics=all_topics, subject_name=subject_name, failed=failed)
+        return render_template("upload.html")
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
@@ -122,20 +226,44 @@ def register():
 
     return render_template("register.html")
 
+FAILS = {}  # username -> (count, window_start); per-process memory, resets on reload
+
+
+def login_blocked(username):
+    count, start = FAILS.get(username.lower(), (0, 0))
+    return count >= 5 and time.time() - start < 900
+
+
+def record_fail(username):
+    if len(FAILS) > 1000:   # attackers inventing usernames can't grow this forever
+        FAILS.clear()
+    key = username.lower()
+    count, start = FAILS.get(key, (0, time.time()))
+    if time.time() - start > 900:
+        count, start = 0, time.time()
+    FAILS[key] = (count + 1, start)
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
         username = request.form["username"].strip()
         password = request.form["password"]
 
+        if login_blocked(username):
+            flash("Too many failed attempts. Try again in 15 minutes.", "error")
+            return render_template("login.html"), 429
+
         user = get_user_by_username(username)
         if user and check_password_hash(user["password_hash"], password):
+            FAILS.pop(username.lower(), None)
             session["user_id"] = user["id"]
             session["username"] = user["username"]
             session["is_admin"] = bool(user["is_admin"])
             flash(f"Welcome back, {user['username']}.")
             return redirect(url_for("home_dashboard"))
 
+        record_fail(username)
         flash("Incorrect username or password.", "error")
         return render_template("login.html")
 
@@ -244,7 +372,71 @@ def home_dashboard():
 def page_not_found(e):
     return render_template("404.html"), 404
 
+@app.route("/chat")
+@login_required
+def chat_page():
+    return render_template("chat.html")
+
+@app.route("/chatbot", methods=["POST"])
+@login_required
+def chatbot():
+    data = request.get_json()
+    user_question = data.get("question", "")
+    mode = data.get("mode", "concept")  # default to concept if not specified
+
+    if not user_question:
+        return jsonify({"error": "No question provided"}), 400
+
+    source = None
+    if mode == "concept":
+        wiki = get_wikipedia_summary(make_search_phrase(user_question))
+        if wiki and wiki["extract"]:
+            prompt = (f"Explain this concept clearly for a student: {user_question}\n\n"
+                      f"Use this Wikipedia summary as a reference, but explain it in simple words: {wiki['extract']}")
+            source = wiki["url"]
+        else:
+            prompt = f"Explain this concept clearly for a student: {user_question}"
+    elif mode == "math":
+        verified = try_verify_math(user_question)
+        if verified:
+            prompt = f"Solve this math problem step by step: {user_question}. The verified answer is {', '.join(map(str, verified))} — explain how to reach it, don't contradict it."
+        else:
+            prompt = f"Solve this math problem step by step: {user_question}"
+    elif mode == "code":
+        prompt = f"Help debug or explain this code problem: {user_question}"
+    else:
+        return jsonify({"error": "Invalid mode"}), 400
+    if mode == "code":
+        prompt += "\n\nReply in plain text only. No markdown, no code fences. Keep the answer short and simple."
+    else:
+        prompt += "\n\nReply in plain text only. Never use the characters # or * or --- and no tables or LaTeX. Use symbols like × ÷ √ ² ∫ instead. Keep the answer under 150 words."
+
+    try:
+        response = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
+            json={
+                "model": "openai/gpt-oss-120b",
+                "messages": [{"role": "user", "content": prompt}]
+            },
+            timeout=15
+        )
+    except requests.exceptions.RequestException as e:
+        print("Groq unreachable:", repr(e))
+        return jsonify({"error": "AI service unreachable"}), 502
+
+    if response.status_code != 200:
+        print("Groq failed:", response.status_code, response.text)
+        return jsonify({"error": "AI service failed"}), 502
+
+    result = response.json()
+    answer = result["choices"][0]["message"]["content"]
+    if mode != "code":
+        answer = re.sub(r"[*#]", "", answer)   # the model sometimes ignores "no * or #" in the prompt
+    else:
+        answer = answer.replace("**", "").replace("`", "")
+
+    return jsonify({"answer": answer, "mode": mode, "source": source})
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", debug=os.environ.get("FLASK_DEBUG") == "1")
-
-

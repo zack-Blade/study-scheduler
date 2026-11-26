@@ -1,0 +1,228 @@
+/* ---------- petal menu ---------- */
+.sep-hero {
+    position: relative;
+    width: 400px;
+    height: 400px;
+    margin: 40px auto;
+}
+
+.sep-center {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 120px;
+    height: 120px;
+    margin: -60px 0 0 -60px;
+    background: var(--plum);
+    color: #ffffff;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    animation: sepSpiralIn 0.9s ease-out 1.9s forwards;
+    transform: scale(0) rotate(-270deg);
+    opacity: 0;
+}
+
+@keyframes sepSpiralIn {
+    from { transform: scale(0) rotate(-270deg); opacity: 0; }
+    to   { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.sep-orbit {
+    position: absolute;
+    isolation: isolate;
+    width: 110px;
+    height: 110px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    text-decoration: none;
+    padding: 8px;
+    opacity: 0;
+    transform: scale(0);
+    animation: sepPop 0.5s ease-out forwards;
+}
+
+.sep-orbit::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    z-index: -1;
+    background: var(--surface);;
+    border: 1px solid var(--blossom);
+    border-radius: 0 50% 50% 50%;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    transition: background 0.15s ease;
+}
+
+.sep-orbit:hover::before { background: var(--soft); }
+
+/* the sharp tip of each petal points at SEP */
+.sep-orbit-1::before { transform: rotate(225deg); }
+.sep-orbit-2::before { transform: rotate(135deg); }
+.sep-orbit-3::before { transform: rotate(-45deg); }
+.sep-orbit-4::before { transform: rotate(45deg); }
+
+/* petals pop in after the intro opens (about 1.9s) */
+.sep-orbit-1 { top: 0; left: 50%; margin-left: -55px; animation-delay: 2.15s; }
+.sep-orbit-2 { top: 50%; left: 0; margin-top: -55px; animation-delay: 2.05s; }
+.sep-orbit-3 { top: 50%; right: 0; margin-top: -55px; animation-delay: 2.3s; }
+.sep-orbit-4 { bottom: 0; left: 50%; margin-left: -55px; animation-delay: 2.4s; }
+
+@keyframes sepPop {
+    from { transform: scale(0); opacity: 0; }
+    to   { transform: scale(1); opacity: 1; }
+}
+
+/* ---------- intro: one slash, a medal on it, the medal is cut in half ---------- */
+.sep-intro {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    overflow: hidden;
+    background: var(--bg);
+    cursor: pointer;
+    animation: sepIntroOut 0.5s ease-out 1.7s forwards;
+}
+
+@keyframes sepIntroOut {
+    to { opacity: 0; visibility: hidden; }
+}
+
+/* everything inside is drawn flat, then the frame is tilted along the slash */
+.sep-frame {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    transform: rotate(30deg);
+}
+
+.sep-line {
+    position: absolute;
+    top: -1.5px;
+    left: -150vmax;
+    width: 300vmax;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, var(--ink) 20%, var(--ink) 80%, transparent);
+    transform-origin: 0 50%;
+    animation: sepLineDraw 0.8s ease-in-out 0.1s both, sepLineFade 0.4s ease-in 1.4s forwards;
+}
+
+@keyframes sepLineDraw {
+    from { transform: scaleX(0); }
+    to   { transform: scaleX(1); }
+}
+
+@keyframes sepLineFade {
+    to { opacity: 0; }
+}
+
+.sep-half {
+    position: absolute;
+    left: -80px;
+    width: 160px;
+    height: 80px;
+    overflow: hidden;
+    opacity: 0;
+}
+
+.sep-half-top {
+    top: -80px;
+    transform-origin: 50% 100%;
+    animation: sepMedalIn 0.4s ease-out 0.7s both, sepPartUp 0.6s ease-in 1.2s forwards;
+}
+
+.sep-half-bot {
+    top: 0;
+    transform-origin: 50% 0;
+    animation: sepMedalIn 0.4s ease-out 0.7s both, sepPartDown 0.6s ease-in 1.2s forwards;
+}
+
+.sep-half-bot .sep-medal { margin-top: -80px; }
+
+@keyframes sepMedalIn {
+    from { transform: scale(0.6); opacity: 0; }
+    to   { transform: scale(1); opacity: 1; }
+}
+
+@keyframes sepPartUp {
+    to { transform: translateY(-110px); opacity: 0; }
+}
+
+@keyframes sepPartDown {
+    to { transform: translateY(110px); opacity: 0; }
+}
+
+/* five-fold pattern ring (a plum blossom has five petals) */
+.sep-medal {
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    font-size: 36px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    background:
+        radial-gradient(circle, var(--ink) 0 52%, transparent 53%),
+        repeating-conic-gradient(var(--ink) 0 36deg, var(--plum) 36deg 72deg);
+    box-shadow: inset 0 0 0 3px #ffffff;
+}
+
+/* second visit in the same tab, a click on the intro, or reduced motion: no intro */
+.sep-skip .sep-intro { display: none; }
+
+.sep-skip .sep-orbit,
+.sep-skip .sep-center {
+    animation: none;
+    opacity: 1;
+    transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sep-intro { display: none; }
+
+    .sep-orbit, .sep-center {
+        animation: none;
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (max-width: 700px) {
+    .sep-hero {
+        width: 300px;
+        height: 300px;
+    }
+
+    .sep-center {
+        width: 90px;
+        height: 90px;
+        margin: -45px 0 0 -45px;
+        font-size: 22px;
+    }
+
+    .sep-orbit {
+        width: 85px;
+        height: 85px;
+        font-size: 11px;
+    }
+
+    .sep-orbit-1,
+    .sep-orbit-4 { margin-left: -42px; }
+
+    .sep-orbit-2,
+    .sep-orbit-3 { margin-top: -42px; }
+}

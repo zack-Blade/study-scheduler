@@ -1,13 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Home{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+<script>
+try {
+  if (sessionStorage.getItem("sepIntro")) document.documentElement.classList.add("sep-skip");
+  else sessionStorage.setItem("sepIntro", "1");
+} catch (e) {}
+</script>
+{% endblock %}
 {% block content %}
     <h1>Home</h1>
 
     <div class="sep-hero">
-        <div class="sep-center">SEP</div>
+        <div class="sep-center">SS</div>
         <a href="{{ url_for('upload_page') }}" class="sep-orbit sep-orbit-1">Upload New Syllabus</a>
         <a href="{{ url_for('manage') }}" class="sep-orbit sep-orbit-2">Manage Subjects</a>
         <a href="{{ url_for('schedule') }}" class="sep-orbit sep-orbit-3">View My Schedule</a>
+        <a href="{{ url_for('chat_page') }}" class="sep-orbit sep-orbit-4">Ask a doubt</a>
     </div>
 
     <div class="info-row">
@@ -22,6 +32,14 @@
         <div class="info-item">
             <strong>{{ completed_topics }}</strong>
             <p>Topics completed</p>
+        </div>
+    </div>
+
+    <div class="sep-intro" aria-hidden="true" onclick="document.documentElement.classList.add('sep-skip')">
+        <div class="sep-frame">
+            <div class="sep-line"></div>
+            <div class="sep-half sep-half-top"><div class="sep-medal">SS</div></div>
+            <div class="sep-half sep-half-bot"><div class="sep-medal">SS</div></div>
         </div>
     </div>
 {% endblock %}
